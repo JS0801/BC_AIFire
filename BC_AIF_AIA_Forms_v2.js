@@ -329,7 +329,8 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
                     summary: 'SUM',
                     formula: '{amount} - NVL({custcol_bc_proj_org_value}, 0)'
                 }),
-                originalValue: search.createColumn({ name: 'custcol_bc_proj_org_value', summary: 'SUM' })
+                originalValue: search.createColumn({ name: 'custcol_bc_proj_org_value', summary: 'SUM' }),
+                retentionPct: search.createColumn({ name: 'custcol_bc_retentions_percentage', summary: 'GROUP' })
             };
 
             const soSearch = search.create({
@@ -347,7 +348,8 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
                     soColumns.memo,
                     soColumns.amount,
                     soColumns.changeAmount,
-                    soColumns.originalValue
+                    soColumns.originalValue,
+                    soColumns.retentionPct
                 ]
             });
 
@@ -357,15 +359,23 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
                     return true;
                 }
 
+                const originalValue = toNumber(result.getValue(soColumns.originalValue));
+                const changeAmount = toNumber(result.getValue(soColumns.changeAmount));
+                const lineAmount = toNumber(result.getValue(soColumns.amount));
+                // Percent fields come back as "10.0%"; toNumber yields 10.
+                const lineRetention = lineAmount * toNumber(result.getValue(soColumns.retentionPct)) / 100;
+
                 const line = getOrCreateLine(memoObj, lineNumber);
                 line.memo = line.memo || result.getValue(soColumns.memo) || lineNumber;
-                line.soOldAmount += toNumber(result.getValue(soColumns.originalValue));
-                line.soChangeAmount += toNumber(result.getValue(soColumns.changeAmount));
-                line.soNewAmount += toNumber(result.getValue(soColumns.amount));
+                line.soOldAmount += originalValue;
+                line.soChangeAmount += changeAmount;
+                line.soNewAmount += lineAmount;
+                line.soRetentionAmount += lineRetention;
 
-                memoObj.TotalObj.OCS += toNumber(result.getValue(soColumns.originalValue));
-                memoObj.TotalObj.NCBCO += toNumber(result.getValue(soColumns.changeAmount));
-                memoObj.TotalObj.CSTD += toNumber(result.getValue(soColumns.amount));
+                memoObj.TotalObj.OCS += originalValue;
+                memoObj.TotalObj.NCBCO += changeAmount;
+                memoObj.TotalObj.CSTD += lineAmount;
+                memoObj.TotalObj.soRetentionAmount += lineRetention;
                 soLines++;
 
                 return true;
@@ -374,7 +384,8 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
             log.debug('AIA SO Search Complete', {
                 createdFromId: createdFromId,
                 soLines: soLines,
-                contractSumToDate: memoObj.TotalObj.CSTD
+                contractSumToDate: memoObj.TotalObj.CSTD,
+                contractRetentionAmount: memoObj.TotalObj.soRetentionAmount
             });
 
             const currentInvoiceColumns = {
@@ -511,7 +522,7 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
 
             memoObj.TotalObj.totalPercentTotal = safePercent(memoObj.TotalObj.totalInvoiceTotal, memoObj.TotalObj.soNewAmount);
             memoObj.TotalObj.CW = memoObj.TotalObj.totalInvoiceRetention;
-            memoObj.TotalObj.POCW = safePercent(memoObj.TotalObj.CW, memoObj.TotalObj.TCASTD);
+            memoObj.TotalObj.POCW = safePercent(memoObj.TotalObj.soRetentionAmount, memoObj.TotalObj.CSTD);
             memoObj.TotalObj.TELR = memoObj.TotalObj.totalInvoiceNetAmount;
             memoObj.TotalObj.LPCFP = memoObj.TotalObj.totalInvoiceNetAmount - memoObj.TotalObj.currentInvoiceNetAmount;
             memoObj.TotalObj.CPD = memoObj.TotalObj.currentInvoiceNetAmount;
@@ -613,6 +624,7 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
                 soOldAmount: 0,
                 soChangeAmount: 0,
                 soNewAmount: 0,
+                soRetentionAmount: 0,
                 currentInvoiceNetAmount: 0,
                 currentInvoiceRetention: 0,
                 currentInvoiceTotal: 0,
@@ -635,6 +647,7 @@ define(['N/file', 'N/record', 'N/render', 'N/search', 'N/log'],
                 soOldAmount: 0,
                 soChangeAmount: 0,
                 soNewAmount: 0,
+                soRetentionAmount: 0,
                 currentInvoiceNetAmount: 0,
                 currentInvoiceRetention: 0,
                 currentInvoiceTotal: 0,
